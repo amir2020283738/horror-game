@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Последний звонок в 23:59</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Georgia,serif;background:#07070c;color:#e8e4dc;min-height:100vh}
+#app{max-width:460px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:12px;min-height:100vh}
+h1{font-size:28px;text-align:center;color:#d43a3a}
+h2{font-size:40px;text-align:center;color:#d43a3a;letter-spacing:6px}
+p{font-size:18px;line-height:1.55;text-align:center}
+button,input{font:17px Georgia,serif;border-radius:12px;padding:14px;border:1px solid #5a2a30;background:#17131c;color:#e8e4dc;width:100%}
+button{cursor:pointer}button:active,button.mine{background:#5c1620;border-color:#d43a3a}
+.small{font-size:14px;opacity:.7;text-align:center}
+.pic{width:100%;border-radius:14px;display:block;border:1px solid #2c2430}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.card{text-align:center;font-size:14px}
+.card .lock{aspect-ratio:8/5;display:flex;align-items:center;justify-content:center;background:#121019;border-radius:14px;font-size:36px;margin-bottom:4px}
+.card .pic{margin-bottom:4px}
+.fade{animation:f .7s}@keyframes f{from{opacity:0}}
+#scare{position:fixed;inset:0;background:#000;display:none;align-items:center;justify-content:center;z-index:9}
+#scare svg{width:100%;max-width:600px;height:100%;animation:jump .25s ease-in forwards}
+@keyframes jump{from{transform:scale(.3)}to{transform:scale(1.45)}}
+@media (prefers-reduced-motion:reduce){.fade,#scare svg{animation:none}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="scare"><svg viewBox="0 0 200 200"><ellipse cx="100" cy="105" rx="62" ry="82" fill="#cfc8bd"/><ellipse cx="76" cy="85" rx="15" ry="20" fill="#000"/><ellipse cx="124" cy="85" rx="15" ry="20" fill="#000"/><circle cx="76" cy="88" r="3" fill="#f33"/><circle cx="124" cy="88" r="3" fill="#f33"/><path d="M70 135Q100 118 130 135Q122 192 100 192Q78 192 70 135Z" fill="#000"/><path d="M75 135l7 14 7-16 8 15 7-16 8 16 7-15 6 9" fill="none" stroke="#e8e0d0" stroke-width="3"/><path d="M60 62L92 76M140 62L108 76M76 106q-4 20 2 34M124 106q5 18-1 32" fill="none" stroke="#1a0505" stroke-width="4"/><path d="M100 24l-6 20 9 12-5 14" fill="none" stroke="#5a1010" stroke-width="2"/></svg></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+<script>
+// ---------- картинки ----------
+const R=(x,y,w,h,f)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}"/>`;
+const C=(x,y,r,f)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}"/>`;
+const P=(d,f,s)=>`<path d="${d}" fill="${f}" stroke="${s||'none'}" stroke-width="3"/>`;
+const girl=(x,y,f)=>C(x,y,11,f)+P(`M${x-17} ${y+58}L${x-9} ${y+12}H${x+9}L${x+17} ${y+58}Z`,f);
+const door=R(56,12,48,84,'#3a1f1a')+R(62,20,36,30,'#2a1512')+R(62,56,36,32,'#2a1512')+C(95,55,3,'#d9b45a');
+const clock=C(80,48,34,'#d8d0bd')+P('M80 48L79 20M80 48L66 30','none','#111')+C(80,48,3,'#111');
+const ART={
+phone:R(0,0,160,100,'#14111d')+R(58,30,44,62,'#222')+R(62,36,36,46,'#7ec8d8')+P('M108 30q14 12 0 26M118 22q24 20 0 42','none','#d43a3a'),
+door:R(0,0,160,100,'#14111d')+door+R(56,95,48,3,'#e8c46a'),
+peep:R(0,0,160,100,'#000')+C(80,50,44,'#2b2a36')+girl(80,34,'#cfc8bd')+C(76,33,2,'#000')+C(84,33,2,'#000'),
+hall:R(0,0,160,100,'#1a1622')+P('M0 100L55 62H105L160 100Z','#2b2230')+R(64,22,32,40,'#3a1f1a')+R(14,30,24,34,'#0b0a10')+C(130,28,11,'#d8d0bd'),
+dawn:R(0,0,160,100,'#3b2b52')+R(0,46,160,30,'#b65c5a')+C(80,76,22,'#ffd27a')+R(0,76,160,24,'#141018'),
+guest:R(0,0,160,100,'#0c0a12')+R(56,8,48,92,'#e8d9a8')+girl(80,34,'#000')+C(76,33,2,'#f33')+C(84,33,2,'#f33'),
+voice:R(0,0,160,100,'#0f1020')+P('M10 50q10-30 20 0t20 0t20 0t20 0t20 0t20 0t20 0','none','#7ec8d8')+P('M10 66q10-14 20 0t20 0t20 0t20 0t20 0t20 0t20 0','none','#d43a3a'),
+photo:R(0,0,160,100,'#241c18')+R(35,14,90,72,'#e8e0cc')+R(41,20,78,52,'#8a7a66')+girl(60,30,'#3a2f28')+girl(102,30,'#3a2f28')+P('M76 33h10v36H70z','#8a7a66','#e8e0cc'),
+save:R(0,0,160,100,'#12202a')+girl(64,30,'#e8e4dc')+girl(100,30,'#7ec8d8')+P('M74 54L90 54','none','#ffd27a')+C(82,18,6,'#ffd27a'),
+clock:R(0,0,160,100,'#17121a')+clock,
+neighbor:R(0,0,160,100,'#10141c')+R(30,18,100,82,'#2c2c3a')+R(62,32,36,36,'#e8c46a')+girl(80,42,'#111'),
+mirror:R(0,0,160,100,'#151320')+`<ellipse cx="80" cy="50" rx="34" ry="44" fill="#7f9aa8" stroke="#a8894a" stroke-width="5"/>`+girl(80,32,'#24303a')+P('M80 8L72 40L90 52L76 92','none','#fff'),
+truth:R(0,0,160,100,'#1c1420')+door+girl(32,40,'#e8e4dc')+girl(128,40,'#ffd27a')+P('M46 62H54M106 62H114','none','#ffd27a'),
+secret:R(0,0,160,100,'#000')+R(52,8,56,88,'#111')+C(68,44,5,'#f33')+C(92,44,5,'#f33')+P('M58 72q22-14 44 0','none','#f33')};
+const pic=k=>`<svg class="pic fade" viewBox="0 0 160 100">${ART[k]}</svg>`;
+// ---------- сюжет ----------
+const END=[null,['Рассвет','dawn','Ты сидишь тихо и не отвечаешь никому. Стук слабеет. За окном светает. Наступил новый год.'],
+['Гость','guest','Дверь открыта. На пороге стоишь ты сама. Она улыбается, входит в дом и закрывает дверь, а ты остаёшься снаружи.'],
+['Голос в трубке','voice','«Не открывай дверь!» — кричишь ты. Связь обрывается. Теперь ты живёшь в телефоне и звонишь в 23:59 снова и снова.'],
+['Пустые фото','photo','Утром тебя зовут, ты выходишь из шкафа, но никто не видит. На семейных фотографиях пустое место там, где было твоё лицо.'],
+['Спасительница','save','«Я открою вместо тебя», — говоришь ты и открываешь. Та, в трубке, свободна. Где-то бьют часы: она успела в новый год.'],
+['Двенадцатый удар','clock','Ты останавливаешь маятник. Стук стих. Навсегда стихло всё: на часах вечно 23:59.'],
+['Соседка','neighbor','Соседка открывает раньше, чем ты стучишь. «Я жду тебя, {n}», — говорит она. Ты никогда не называла ей своё имя.'],
+['Зеркало','mirror','Зеркало разлетается. Осколки собираются обратно, но теперь ты смотришь на свою комнату с другой стороны стекла.'],
+['Правда','truth','Это ты из прошлого года. Тогда ты загадала, чтобы вечер не кончался. «Я больше не боюсь нового», — говоришь ты и обнимаешь её. Часы бьют двенадцать.'],
+['Ты не закончила','secret','Ты берёшь трубку и слышишь, как кто-то читает вслух всё, что ты сегодня выбирала. Последняя фраза: «А теперь, {n}, она выбирает за тебя».']];
+// сцена: картинка, текст, [кнопка, куда, нужна_улика, какой_улики_ещё_нет]
+const N={
+start:['phone','31 декабря, 23:59. {n}, ты дома одна. Звонит телефон. Твой собственный голос шепчет: «Не открывай дверь». И тут раздаётся стук.',[['Открыть дверь','E2'],['Посмотреть в глазок','peep'],['Перезвонить','call']]],
+peep:['peep','За дверью стоишь ты. Та же одежда, то же лицо. Она смотрит прямо в глазок и стучит ещё раз.',[['Открыть ей','E2'],['Отойти от двери','hall'],['Перезвонить на тот номер','call']],1],
+call:['voice','Гудок. Кто-то берёт трубку, и ты слышишь себя: «Алло? Кто это? У меня стучат в дверь…»',[['Крикнуть: «Не открывай!»','E3'],['Сказать: «Я открою вместо тебя»','E5'],['Бросить трубку','hall']]],
+hall:['hall','Ты стоишь в коридоре. Часы всё ещё показывают 23:59. Стук не прекращается. Что делать?',[['Сидеть тихо до утра','E1'],['Спрятаться','hide'],['Подойти к часам','clock'],['Подойти к зеркалу','mirror'],['Вылезти в окно к соседке','E7'],['Ответить той, кто за дверью','ask','all']]],
+hide:['door','Где спрятаться? Стук теперь слышен как будто внутри дома.',[['В шкафу','E4'],['Под кроватью','bed'],['Вернуться в коридор','hall']]],
+bed:['photo','Под кроватью лежит фотография за прошлый год. На ней ты загадываешь желание у ёлки. На обороте: «Хочу, чтобы этот вечер никогда не кончался».',[['Запомнить и вылезти','hall']],0,'photo'],
+clock:['clock','Маятник качается, а стрелки стоят. За стеклом часов что-то белеет.',[['Остановить маятник','E6'],['Достать записку','note',0,'note'],['Отойти','hall']]],
+note:['clock','Записка твоим почерком: «Часы пойдут, когда ты перестанешь бояться того, что будет дальше».',[['Вернуться в коридор','hall']],0,'note'],
+mirror:['mirror','Отражение не повторяет твои движения. Оно подносит палец к стеклу.',[['Разбить зеркало','E8'],['Смотреть, что оно напишет','writing',0,'glass'],['Отойти','hall']],1],
+writing:['mirror','На запотевшем стекле появляется: «Там не чужая. Там та, что осталась в прошлом году».',[['Вернуться в коридор','hall']],0,'glass'],
+ask:['truth','Ты подходишь к двери. Голос за ней спрашивает: «Ты знаешь, кто я?»',[['«Ты воровка»','E2'],['«Ты моя сестра»','E2'],['«Ты это я из прошлого года»','E9']]],
+s1:['secret','Телефон звонит снова. На экране твоё имя: {n}.',[['Взять трубку','s2'],['Не брать','s2']],1],
+s2:['secret','Стук. Но не из двери, а из самого телефона. «{n}, ты не закончила», — говорит голос.',[['«Что тебе нужно?»','E10'],['Выключить телефон','E10']],1]};
+// ---------- состояние ----------
+const $app=document.getElementById('app');
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+let found=load('z_found',[]),myName=load('z_name','');
+let boo=null,peer=null,conns=[],hostConn=null,isHost=true,code='',players=[],S=null,votes={},timer=null,shownStep=-1,myVote=null,endAt=0,step=0,inGame=false;
+function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+function add(tag,text,cls){const e=el(tag,text,cls);$app.append(e);return e}
+function btn(text,fn){const b=add('button',text);b.onclick=fn;return b}
+function img(k){$app.insertAdjacentHTML('beforeend',pic(k))}
+function clear(){$app.innerHTML='';$app.onclick=null;scrollTo(0,0)}
+// ---------- звук ----------
+let ac;
+function audio(){try{ac=ac||new AudioContext();ac.resume()}catch(e){}return ac}
+function tone(f,d,v,type,at=0){if(!audio())return;const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.type=type||'sine';o.frequency.value=f;g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}
+const knock=()=>{for(let i=0;i<3;i++)tone(85,.14,.5,'triangle',i*.28)};
+const ring=()=>{for(let i=0;i<6;i++)tone(i%2?950:760,.1,.08,'square',i*.11)};
+const tick=()=>{for(let i=0;i<4;i++)tone(1600,.03,.05,'square',i*.8)};
+// крик: шум + два расстроенных голоса, уходящих вверх
+function scream(){if(!audio())return;const t=ac.currentTime,out=ac.createDynamicsCompressor();out.connect(ac.destination);
+const g=ac.createGain();g.gain.setValueAtTime(.7,t);g.gain.setValueAtTime(.7,t+.6);g.gain.exponentialRampToValueAtTime(.001,t+1.1);g.connect(out);
+const buf=ac.createBuffer(1,ac.sampleRate*1.1,ac.sampleRate),d=buf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*1.2-.6;
+const n=ac.createBufferSource();n.buffer=buf;n.connect(g);n.start(t);
+[620,667].forEach(f=>{const o=ac.createOscillator();o.type='sawtooth';o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(f*2.3,t+.25);o.frequency.exponentialRampToValueAtTime(f*1.4,t+1);o.connect(g);o.start(t);o.stop(t+1.1)})}
+let off=null;
+function scare(){const s=document.getElementById('scare');clearTimeout(off);s.style.display='none';void s.offsetWidth;s.style.display='flex';scream();navigator.vibrate?.([300,60,400]);off=setTimeout(()=>s.style.display='none',1100)}
+// перед случайным скримером всё темнеет и стучит сердце, потом короткая тишина
+let used=0,since=0;
+const heart=()=>{[0,.9,1.6,2.2].forEach(t=>{tone(55,.12,.5,'sine',t);tone(48,.12,.4,'sine',t+.18)})};
+function ambush(){since++;if(used>=2||since<3||Math.random()>.35)return;
+boo=setTimeout(()=>{heart();$app.style.transition='opacity 2.4s';$app.style.opacity=.35;
+boo=setTimeout(()=>{calm();used++;since=0;scare()},3300)},4000+Math.random()*7000)}
+function calm(){clearTimeout(boo);$app.style.transition='none';$app.style.opacity=1}
+// ---------- меню ----------
+function menu(msg){
+clearTimeout(timer);calm();leave();inGame=false;clear();add('h1','Последний звонок в 23:59');img('phone');
+if(msg)add('p',msg,'small');
+const inp=add('input');inp.placeholder='Введи своё имя';inp.maxLength=14;inp.value=myName;
+const name=()=>{myName=inp.value.trim();if(!myName){inp.focus();inp.placeholder='Сначала напиши имя';return false}save('z_name',myName);audio();return true};
+btn('Играть одной',()=>{if(name()){isHost=true;players=[myName];begin()}});
+btn('Создать комнату (до 3 человек)',()=>{if(name())host()});
+const c=add('input');c.placeholder='Код комнаты друга';c.maxLength=5;c.autocapitalize='characters';
+btn('Войти по коду',()=>{if(name()){const k=c.value.trim().toUpperCase();if(k)join(k);else c.focus()}});
+btn('Концовки ('+found.length+' из 10)',gallery);
+if(found.includes(9))btn('Вернуться к концу',()=>{isHost=true;players=[myName||'ты'];inGame=true;audio();finish(9)});
+add('p','Лучше играть со звуком.','small')}
+function gallery(){clear();add('h1','Концовки');add('p','Открыто '+found.length+' из 10');
+const g=add('div',null,'grid');
+for(let i=1;i<=10;i++){const c=el('div',null,'card'),has=found.includes(i);
+if(has)c.innerHTML=pic(END[i][1]);else c.append(el('div',i===10?'❓':'🔒','lock'));
+c.append(el('div',has?i+'. '+END[i][0]:i===10?'❓':'Концовка '+i));g.append(c)}
+btn('Назад',()=>menu())}
+// ---------- сеть ----------
+function leave(){const p=peer;peer=null;conns=[];hostConn=null;p?.destroy()}
+const send=(c,m)=>{if(c.open)c.send(m)};
+function waiting(t){calm();clear();add('h1',t);btn('Отмена',()=>menu())}
+function host(){
+if(!window.Peer)return menu('Нет связи с сервером. Проверь интернет и обнови страницу.');
+leave();isHost=true;players=[myName];
+code=Array.from({length:5},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.random()*31|0]).join('');
+waiting('Создаю комнату…');const p=peer=new Peer('zvonok2359-'+code);
+p.on('open',()=>{if(peer===p)lobby()});
+p.on('error',()=>{if(peer===p&&!inGame)menu('Не получилось создать комнату. Попробуй ещё раз.')});
+p.on('connection',c=>{
+c.on('data',m=>{if(peer!==p||!m)return;
+if(m.t==='hi'){if(conns.includes(c))return;if(conns.length>=2){send(c,{t:'full'});return}c.pname=String(m.name).slice(0,14);c.seen=Date.now();conns.push(c);roster();if(inGame){S.players=players;broadcast()}}
+else if(!conns.includes(c))return;
+else if(m.t==='ping')c.seen=Date.now();
+else if(m.t==='vote'&&m.step===step)vote(conns.indexOf(c)+1,c,m.i);
+else if(m.t==='tap'&&m.step===step)tap()});
+c.on('close',()=>drop(c))})}
+function drop(c){if(!conns.includes(c))return;conns=conns.filter(x=>x!==c);delete votes[c.peer];roster();if(inGame){if(!S.end&&!S.more)broadcast();tally()}}
+// кто молчит 20 секунд, тот вышел; гость каждые 4 секунды даёт о себе знать
+setInterval(()=>{if(!peer)return;if(isHost)conns.filter(c=>Date.now()-c.seen>20000).forEach(c=>{drop(c);c.close?.()});else if(hostConn)send(hostConn,{t:'ping'})},4000);
+addEventListener('pagehide',()=>peer?.destroy());
+function roster(){players=[myName,...conns.map(c=>c.pname)];if(!inGame){conns.forEach(c=>send(c,{t:'lobby',players}));lobby()}else if(S)S.players=players}
+
+function lobby(){clear();add('h1','Код комнаты');add('h2',code);add('p','Отправь этот код друзьям. В комнате: '+players.join(', '));
+btn('Начать ('+players.length+' из 3)',begin);btn('Отмена',()=>menu())}
+function join(k){
+if(!window.Peer)return menu('Нет связи с сервером. Проверь интернет и обнови страницу.');
+leave();isHost=false;shownStep=-1;waiting('Подключаюсь…');const p=peer=new Peer();
+const fail=t=>{if(peer===p)menu(t)};
+const to=setTimeout(()=>{if(!hostConn?.open)fail('Не удалось подключиться. Проверь код или попробуй другую сеть (Wi-Fi).')},15000);
+p.on('error',()=>fail('Комната не найдена или нет связи.'));
+p.on('open',()=>{const c=hostConn=p.connect('zvonok2359-'+k,{reliable:true});
+c.on('open',()=>{clearTimeout(to);send(c,{t:'hi',name:myName})});
+c.on('data',m=>{if(peer!==p)return;
+if(m.t==='full')fail('В комнате уже три человека.');
+else if(m.t==='lobby'){calm();clear();add('h1','Ты в комнате');add('p',m.players.join(', '));add('p','Ждём начала…','small');btn('Выйти',()=>menu())}
+else if(m.t==='state'){inGame=true;render(m.s)}});
+c.on('close',()=>fail('Связь с комнатой потеряна.'))})}
+function broadcast(){conns.forEach(c=>send(c,{t:'state',s:S}));render(S)}
+// ---------- ход игры (считает хозяин комнаты) ----------
+let clues=[];
+function begin(){used=0;since=0;inGame=true;clues=[];go('start')}
+function options(id){return N[id][2].filter(o=>(o[2]!=='all'||clues.length>=3)&&(!o[3]||!clues.includes(o[3])))}
+function go(id){clearTimeout(timer);
+if(id[0]==='E')return finish(+id.slice(1));
+const [art,text,,boo,clue]=N[id];if(clue&&!clues.includes(clue))clues.push(clue);
+votes={};step++;
+S={step,art,text:text.replaceAll('{n}',players[0]),opts:options(id).map(o=>o[0]),to:options(id).map(o=>o[1]),boo:boo||0,id,players,clues:clues.length};broadcast()}
+function finish(n){clearTimeout(timer);votes={};step++;endAt=Date.now();
+S={step,end:n,text:END[n][2].replaceAll('{n}',players[0]),players};broadcast();
+if(n===9)timer=setTimeout(()=>{step++;S={step,more:true,players};broadcast()},45000)}
+function vote(who,c,i){if(!S||S.end||S.more||!(i>=0&&i<S.opts.length))return;votes[c?c.peer:'me']=i;tally()}
+function tally(){if(!S||S.end||S.more)return;const v=Object.values(votes);if(!v.length||v.length<players.length)return;
+const n={};v.forEach(i=>n[i]=(n[i]||0)+1);const max=Math.max(...Object.values(n)),top=Object.keys(n).filter(i=>n[i]===max);
+go(S.to[top[Math.random()*top.length|0]])}
+function tap(){if(!S)return;
+if(S.more)go('s1');
+else if(S.end&&Date.now()-endAt>1500)begin()}
+function choose(i){if(isHost){myVote=i;mark(i);vote(0,null,i)}else{myVote=i;mark(i);send(hostConn,{t:'vote',step:shownStep,i})}}
+function mark(i){$app.querySelectorAll('button.opt').forEach((b,j)=>b.classList.toggle('mine',i===j))}
+function press(){if(isHost)tap();else send(hostConn,{t:'tap',step:shownStep})}
+// ---------- экран ----------
+function render(s){const fresh=s.step!==shownStep;shownStep=s.step;if(fresh){myVote=null;calm()}clear();
+if(s.end){used=0;since=0}
+if(s.more){add('p','Что?.. Почему не закончилась? 😨','fade');add('p','Ладно, проходи дальше.','fade');const b=btn('Дальше',press);if(fresh){knock();b.focus()}return}
+if(s.end){if(!found.includes(s.end)){found.push(s.end);save('z_found',found)}
+img(END[s.end][1]);add('p',s.text,'fade');add('h2','КОНЕЦ');add('p','Концовка '+s.end);add('p','Нажми на экран, чтобы начать заново','small');
+const m=btn('В меню',e=>{e.stopPropagation();menu()});m.style.marginTop='auto';
+const at=Date.now();$app.onclick=()=>{if(Date.now()-at>1500)press()};
+if(fresh){if([2,4,8,10].includes(s.end))scare();else tone(65,2.5,.3,'sawtooth')}return}
+img(s.art);add('p',s.text,'fade');
+s.opts.forEach((o,i)=>{const b=btn(o,()=>choose(i));b.classList.add('opt')});mark(myVote);
+if(s.players.length>1)add('p','Голосуют: '+s.players.join(', ')+'. Ждём всех.','small');
+if(s.clues)add('p','Найдено улик: '+s.clues+' из 3','small');
+if(fresh){
+// случайный скример: редко, не больше двух за игру
+if(!s.boo)ambush();
+if(s.boo)boo=setTimeout(scare,1800+Math.random()*1500);else if(s.art==='phone')ring();else if(s.art==='clock')tick();else knock();if(s.art==='phone')setTimeout(knock,900)}}
+menu();
+</script>
+</body>
+</html>
