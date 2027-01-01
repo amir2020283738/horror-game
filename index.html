@@ -34,7 +34,7 @@ body.play #app>*{pointer-events:auto}
 body.play p{font-size:15px;line-height:1.4;background:#000b;border-radius:10px;padding:8px;flex:none}
 body.play p.small{font-size:12px;padding:3px}
 body.play p.top{max-height:26vh;overflow:auto}
-body.play .gap{flex:1;pointer-events:none}
+body.play #app>.gap{flex:1;pointer-events:none}
 body.play button{padding:9px;font-size:15px;background:#17131ce6;flex:none}
 body.play button.far{opacity:.6;font-size:13px;padding:6px}
 #pad{display:none;position:fixed;left:14px;top:46%;width:112px;height:112px;border-radius:50%;background:#ffffff14;border:2px solid #ffffff40;z-index:2;touch-action:none}
@@ -75,7 +75,7 @@ secret:R(0,0,160,100,'#000')+R(52,8,56,88,'#111')+C(68,44,5,'#f33')+C(92,44,5,'#
 const pic=k=>`<svg class="pic fade" viewBox="0 0 160 100">${ART[k]}</svg>`;
 // ---------- 3D: свой маленький движок ----------
 const cv=document.getElementById('cv'),gl=cv.getContext('webgl');
-const me={x:0,z:1,yaw:Math.PI};let others=[],scene={id:'',end:0},scareAt=0,peepAt=0,ghostAt=0,nextGhost=12000,stick={x:0,y:0},keys={};
+const me={x:0,z:1,yaw:Math.PI,pitch:0};let others=[],scene={id:'',end:0},scareAt=0,peepAt=0,ghostAt=0,nextGhost=12000,stick={x:0,y:0},keys={};
 const WALLS=[],STUFF=[];
 function box(list,x,y,z,w,h,d,c,solid,em){list.push({x,y,z,w,h,d,c,solid,em:em||0})}
 const wall=(x,z,w,d)=>box(WALLS,x,1.4,z,w,2.8,d,[.42,.38,.34],1);
@@ -137,7 +137,9 @@ at('cube',0,1.53,.145,.09,eyes?.05:.015,.01,[.15,0,0],1)}
 function mat(){const a=cv.width/cv.height,f=1/Math.tan((a<1?1.25:1.05)/2),n=.05,F=40,S=Math.sin(me.yaw),C=Math.cos(me.yaw),ex=me.x,ey=1.6,ez=me.z;
 // вид: вправо=(-C,0,S), вперёд=(S,0,C)
 const P=[f/a,0,0,0,0,f,0,0,0,0,(F+n)/(n-F),-1,0,0,2*F*n/(n-F),0],V=[-C,0,-S,0,0,1,0,0,S,0,-C,0,C*ex-S*ez,-ey,S*ex+C*ez,1],o=[];
-for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;for(let k=0;k<4;k++)s+=P[k*4+j]*V[i*4+k];o[i*4+j]=s}return{o,S,C,ex,ey,ez}}
+const p=scene.id==='peep'&&peepAt?0:me.pitch,c=Math.cos(p),t=Math.sin(p);
+for(let i=0;i<4;i++){const y=V[i*4+1],z=V[i*4+2];V[i*4+1]=c*y+t*z;V[i*4+2]=-t*y+c*z}
+for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;for(let k=0;k<4;k++)s+=P[k*4+j]*V[i*4+k];o[i*4+j]=s}return{o,S,C,ex,ey,ez,p}}
 // лицо скримера: рисуется прямо перед камерой и бросается на игрока
 function screamFace(t){const k=Math.min(1,t/260),dist=2.8-1.7*k*k,sx=(Math.random()-.5)*.05,sy=(Math.random()-.5)*.05;
 const P=cv.width/cv.height,f=1/Math.tan(.5),V=[f/Math.max(P,.75),0,0,0,0,f*Math.min(1,P/.75),0,0,0,0,-1.002,-1,0,0,-.1,0];
@@ -167,7 +169,7 @@ const peeping=peepAt&&scene.id==='peep';
 if(peeping&&now-peepAt>5200){peepAt=0;document.body.classList.remove('peep');scare();return}
 const keep={x:me.x,z:me.z,yaw:me.yaw};if(peeping){me.x=0;me.z=8.15;me.yaw=0}
 const m=mat();Object.assign(me,keep);gl.clearColor(.01,.01,.02,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-gl.uniformMatrix4fv(loc.V,false,m.o);gl.uniform3f(loc.eye,m.ex,m.ey,m.ez);gl.uniform3f(loc.dir,m.S*.99,-.08,m.C*.99);
+gl.uniformMatrix4fv(loc.V,false,m.o);gl.uniform3f(loc.eye,m.ex,m.ey,m.ez);gl.uniform3f(loc.dir,m.S*Math.cos(m.p),Math.sin(m.p)-.08*Math.cos(m.p),m.C*Math.cos(m.p));
 const flick=Math.sin(now/90)*Math.sin(now/233)>.55?.15:1;
 gl.uniform3f(loc.lamp,0,2.6,-2);gl.uniform3f(loc.tint,1.3*flick,.55*flick,.25*flick);gl.uniform1f(loc.power,peeping?.55:Math.random()<.006?.25:1);
 draw('cube',0,2.74,-2,.3,.06,.3,[1*flick,.7*flick,.4*flick],1);
@@ -193,7 +195,11 @@ const pad=document.getElementById('pad'),knob=document.getElementById('knob');
 function setStick(e){const r=pad.getBoundingClientRect(),dx=(e.clientX-r.left-56)/45,dy=(e.clientY-r.top-56)/45,l=Math.max(1,Math.hypot(dx,dy));stick={x:dx/l,y:dy/l};knob.style.transform=`translate(${stick.x*36}px,${stick.y*36}px)`}
 const stop=()=>{stick={x:0,y:0};knob.style.transform=''};
 pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);setStick(e)};pad.onpointermove=e=>{if(pad.hasPointerCapture(e.pointerId))setStick(e)};pad.onpointerup=pad.onpointercancel=stop;
-let lx=null;cv.onpointerdown=e=>{lx=e.clientX;cv.setPointerCapture(e.pointerId)};cv.onpointermove=e=>{if(lx!==null&&document.body.classList.contains('play')){me.yaw-=(e.clientX-lx)*.008;lx=e.clientX}};cv.onpointerup=cv.onpointercancel=()=>lx=null;
+let look=null;
+cv.onpointerdown=e=>{look={id:e.pointerId,x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId)};
+cv.onpointermove=e=>{if(!look||e.pointerId!==look.id||!document.body.classList.contains('play'))return;
+me.yaw+=(e.clientX-look.x)*.007;me.pitch=Math.max(-.8,Math.min(.8,me.pitch+(e.clientY-look.y)*.005));look.x=e.clientX;look.y=e.clientY};
+cv.onpointerup=cv.onpointercancel=e=>{if(look&&e.pointerId===look.id)look=null};
 addEventListener('keydown',e=>{if(e.target.tagName!=='INPUT')keys[e.key]=1});addEventListener('keyup',e=>delete keys[e.key]);
 // кнопка выбора становится активной, когда игрок дошёл до места
 function onMove(){document.querySelectorAll('button[data-spot]').forEach(b=>{const k=SPOT[b.dataset.spot],near=!gl||Math.hypot(me.x-k[0],me.z-k[1])<1.4,t=near?'✋ '+b.dataset.text:b.dataset.text+' (иди '+k[2]+')';if(b.textContent!==t)b.textContent=t;b.classList.toggle('far',!near)})}
@@ -272,7 +278,7 @@ const c=add('input');c.placeholder='Код комнаты друга';c.maxLengt
 btn('Войти по коду',()=>{if(name()){const k=c.value.trim().toUpperCase();if(k)join(k);else c.focus()}});
 btn('Концовки ('+found.length+' из 10)',gallery);
 if(found.includes(9))btn('Вернуться к концу',()=>{isHost=true;players=[myName||'ты'];inGame=true;audio();finish(9)});
-add('p','Ходи кругом-джойстиком, крути головой пальцем по экрану. Иди к красным огонькам. Лучше играть со звуком.','small')}
+add('p','Ходи джойстиком. Осматривайся: веди пальцем по экрану. Иди к красным огонькам. Лучше играть со звуком.','small')}
 function gallery(){mode();clear();add('h1','Концовки');add('p','Открыто '+found.length+' из 10');
 const g=add('div',null,'grid');
 for(let i=1;i<=10;i++){const c=el('div',null,'card'),has=found.includes(i);
@@ -352,7 +358,7 @@ function press(){if(isHost)tap();else send(hostConn,{t:'tap',step:shownStep})}
 function render(s){const fresh=s.step!==shownStep;shownStep=s.step;if(fresh){myVote=null;calm()}clear();
 if(s.end){used=0;since=0}
 scene={id:s.id||'',end:s.end||0};mode(s.end||s.more?'story':'play');
-if(fresh&&s.id==='start'){me.x=0;me.z=1;me.yaw=0;nextGhost=performance.now()+9000}
+if(fresh&&s.id==='start'){me.x=0;me.z=1;me.yaw=0;me.pitch=0;nextGhost=performance.now()+9000}
 if(s.more){add('p','Что?.. Почему не закончилась? 😨','fade');add('p','Ладно, проходи дальше.','fade');const b=btn('Дальше',press);if(fresh){knock();b.focus()}return}
 if(s.end){if(!found.includes(s.end)){found.push(s.end);save('z_found',found)}
 img(END[s.end][1]);add('p',s.text,'fade');add('h2','КОНЕЦ');add('p','Концовка '+s.end+': «'+END[s.end][0]+'»');
