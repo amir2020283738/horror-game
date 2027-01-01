@@ -22,6 +22,8 @@ button{cursor:pointer}button:active,button.mine{background:#5c1620;border-color:
 .fade{animation:f .7s}@keyframes f{from{opacity:0}}
 #cv{position:fixed;inset:0;width:100%;height:100%;touch-action:none;background:#05050a}
 body.scaring #app,body.scaring #pad{visibility:hidden}
+#hole{display:none;position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 50%,transparent 0,transparent 38vmin,#000 42vmin)}
+body.peep #hole{display:block}body.peep #app button,body.peep #app p.small,body.peep #pad{visibility:hidden}
 
 #app{position:relative;z-index:1}
 body:not(.play):not(.story) #app{background:#07070ccc}
@@ -43,6 +45,7 @@ body.play #pad{display:block}
 </head>
 <body>
 <canvas id="cv"></canvas>
+<div id="hole"></div>
 <div id="app"></div>
 <div id="pad"><div id="knob"></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
@@ -72,7 +75,7 @@ secret:R(0,0,160,100,'#000')+R(52,8,56,88,'#111')+C(68,44,5,'#f33')+C(92,44,5,'#
 const pic=k=>`<svg class="pic fade" viewBox="0 0 160 100">${ART[k]}</svg>`;
 // ---------- 3D: свой маленький движок ----------
 const cv=document.getElementById('cv'),gl=cv.getContext('webgl');
-const me={x:0,z:1,yaw:Math.PI};let others=[],scene={id:'',end:0},scareAt=0,ghostAt=0,nextGhost=12000,stick={x:0,y:0},keys={};
+const me={x:0,z:1,yaw:Math.PI};let others=[],scene={id:'',end:0},scareAt=0,peepAt=0,ghostAt=0,nextGhost=12000,stick={x:0,y:0},keys={};
 const WALLS=[],STUFF=[];
 function box(list,x,y,z,w,h,d,c,solid,em){list.push({x,y,z,w,h,d,c,solid,em:em||0})}
 const wall=(x,z,w,d)=>box(WALLS,x,1.4,z,w,2.8,d,[.42,.38,.34],1);
@@ -160,22 +163,26 @@ if(!gl)return;
 const W=Math.round(innerWidth*Math.min(devicePixelRatio,1.5)),H=Math.round(innerHeight*Math.min(devicePixelRatio,1.5));if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}
 gl.viewport(0,0,W,H);bound=null;
 if(scareAt){const t=now-scareAt;if(t<1100){screamFace(t);return}scareAt=0}
-const m=mat();gl.clearColor(.01,.01,.02,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+const peeping=peepAt&&scene.id==='peep';
+if(peeping&&now-peepAt>5200){peepAt=0;document.body.classList.remove('peep');scare();return}
+const keep={x:me.x,z:me.z,yaw:me.yaw};if(peeping){me.x=0;me.z=8.15;me.yaw=0}
+const m=mat();Object.assign(me,keep);gl.clearColor(.01,.01,.02,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
 gl.uniformMatrix4fv(loc.V,false,m.o);gl.uniform3f(loc.eye,m.ex,m.ey,m.ez);gl.uniform3f(loc.dir,m.S*.99,-.08,m.C*.99);
 const flick=Math.sin(now/90)*Math.sin(now/233)>.55?.15:1;
-gl.uniform3f(loc.lamp,0,2.6,-2);gl.uniform3f(loc.tint,1.3*flick,.55*flick,.25*flick);gl.uniform1f(loc.power,Math.random()<.006?.25:1);
+gl.uniform3f(loc.lamp,0,2.6,-2);gl.uniform3f(loc.tint,1.3*flick,.55*flick,.25*flick);gl.uniform1f(loc.power,peeping?.55:Math.random()<.006?.25:1);
 draw('cube',0,2.74,-2,.3,.06,.3,[1*flick,.7*flick,.4*flick],1);
 for(const b of WALLS)draw('cube',b.x,b.y,b.z,b.w,b.h,b.d,b.c,b.em);
 for(const b of STUFF)draw('cube',b.x,b.y,b.z,b.w,b.h,b.d,b.c,b.em);
 // входная дверь: открывается в некоторых концовках
 const open=[2,5].includes(scene.end);
-if(open){draw('cube',-.95,1.15,7.35,.09,2.3,1.3,wood)}else{draw('cube',0,1.15,8,1.45,2.3,.1,wood);draw('cube',0,1.65,7.93,.09,.09,.04,[.9,.7,.3],.8);draw('ball',.5,1.1,7.9,.09,.09,.09,[.8,.65,.3],.4)}
+if(peeping){}else if(open){draw('cube',-.95,1.15,7.35,.09,2.3,1.3,wood)}else{draw('cube',0,1.15,8,1.45,2.3,.1,wood);draw('cube',0,1.65,7.93,.09,.09,.04,[.9,.7,.3],.8);draw('ball',.5,1.1,7.9,.09,.09,.09,[.8,.65,.3],.4)}
 draw('cube',0,2.55,8,1.5,.5,.2,[.42,.38,.34]);
-if(open||scene.id==='peep'||scene.id==='ask')person(0,open?8.3:9,Math.PI,[.55,.1,.12],1);
+if(peeping){const t=now-peepAt;person(0,t<3800?9.75-t*.00008:8.75,Math.PI,[.55,.1,.12],t>2200)}
+else if(open||scene.id==='peep'||scene.id==='ask')person(0,open?8.3:9,Math.PI,[.55,.1,.12],1);
 if(scene.id==='mirror'||scene.id==='writing'||scene.end===8)person(5.93,-4,-Math.PI/2,[.08,.08,.1],1);
 if(scene.end===7)person(5.2,4,-Math.PI/2,[.3,.3,.35],1);
 // фигура в коридоре: появляется и исчезает
-if(walking&&now>nextGhost){if(Math.abs(me.x)<1.3&&Math.abs(me.z+me.z/Math.abs(me.z||1)*0)<8){ghostAt=now;nextGhost=now+18000+Math.random()*15000;tone(45,1.8,.35,'sawtooth')}else nextGhost=now+2000}
+if(walking&&!peeping&&now>nextGhost){if(Math.abs(me.x)<1.3&&Math.abs(me.z+me.z/Math.abs(me.z||1)*0)<8){ghostAt=now;nextGhost=now+18000+Math.random()*15000;tone(45,1.8,.35,'sawtooth')}else nextGhost=now+2000}
 if(ghostAt){const gz=me.z>0?-6.5:6.5;if(now-ghostAt>2600||Math.abs(me.z-gz)<3.5)ghostAt=0;else person(0,gz,gz<0?0:Math.PI,[.75,.75,.72],1)}
 for(const o of others)person(o.x,o.z,o.yaw,o.i?[.1,.3,.6]:[.1,.5,.3],0);
 // светящаяся метка там, где можно что-то сделать
@@ -192,16 +199,19 @@ addEventListener('keydown',e=>{if(e.target.tagName!=='INPUT')keys[e.key]=1});add
 function onMove(){document.querySelectorAll('button[data-spot]').forEach(b=>{const k=SPOT[b.dataset.spot],near=!gl||Math.hypot(me.x-k[0],me.z-k[1])<1.4,t=near?'✋ '+b.dataset.text:b.dataset.text+' (иди '+k[2]+')';if(b.textContent!==t)b.textContent=t;b.classList.toggle('far',!near)})}
 function mode(m){document.body.classList.remove('play','story');if(m)document.body.classList.add(m);if(m!=='play')stop()}
 // ---------- сюжет ----------
-const END=[null,['Рассвет','dawn','Ты сидишь тихо и не отвечаешь никому. Стук слабеет. За окном светает. Наступил новый год.'],
-['Гость','guest','Дверь открыта. На пороге стоишь ты сама. Она улыбается, входит в дом и закрывает дверь, а ты остаёшься снаружи.'],
-['Голос в трубке','voice','«Не открывай дверь!» — кричишь ты. Связь обрывается. Теперь ты живёшь в телефоне и звонишь в 23:59 снова и снова.'],
-['Пустые фото','photo','Утром тебя зовут, ты выходишь из шкафа, но никто не видит. На семейных фотографиях пустое место там, где было твоё лицо.'],
-['Спасительница','save','«Я открою вместо тебя», — говоришь ты и открываешь. Та, в трубке, свободна. Где-то бьют часы: она успела в новый год.'],
-['Двенадцатый удар','clock','Ты останавливаешь маятник. Стук стих. Навсегда стихло всё: на часах вечно 23:59.'],
-['Соседка','neighbor','Соседка открывает раньше, чем ты стучишь. «Я жду тебя, {n}», — говорит она. Ты никогда не называл(а) ей своё имя.'],
-['Зеркало','mirror','Зеркало разлетается. Осколки собираются обратно, но теперь ты смотришь на свою комнату с другой стороны стекла.'],
-['Правда','truth','Это ты из прошлого года. Тогда ты загадал(а), чтобы вечер не кончался. «Я больше не боюсь нового», — говоришь ты и обнимаешь её. Часы бьют двенадцать.'],
-['Ты не закончил(а)','secret','Ты берёшь трубку и слышишь, как кто-то читает вслух всё, что ты сегодня выбирал(а). Последняя фраза: «А теперь, {n}, она выбирает за тебя».']];
+const END=[null,
+['Рассвет','dawn','Ты садишься на пол и обнимаешь колени. Стук не смолкает час, другой, третий. Голос за дверью то плачет, то смеётся, то зовёт тебя по имени: «{n}, мне холодно». Ты молчишь. Под утро всё стихает. Телефон мигает: один пропущенный вызов в 23:59 с твоего номера. За окном светает, наступил новый год. Ты открываешь дверь, а на снегу следы босых ног. Они ведут только к твоему дому. Обратных нет.'],
+['Гость','guest','Замок щёлкает сам, ещё до того как ты поворачиваешь ручку. На пороге стоишь ты: та же одежда, те же волосы, только глаза не моргают. «Спасибо, что открыл(а)», — шепчет она твоим голосом и шагает внутрь. Дверь захлопывается. Ты остаёшься на морозе и стучишь, стучишь, стучишь. Из окна видно, как она садится за праздничный стол. Семья возвращается, обнимает её и ничего не замечает. Она поднимает бокал и смотрит прямо на тебя.'],
+['Голос в трубке','voice','«Не открывай дверь!» — кричишь ты. На том конце тишина, потом щелчок замка. Она всё равно открыла. Связь не обрывается: ты слышишь шаги, вскрик, а затем кто-то берёт трубку и спокойно говорит: «Больше не звони». Вокруг тебя темнота и гудки. У тебя нет рук, нет лица, остался только голос. Часы снова показывают 23:59. Ты набираешь свой номер, потому что, может быть, в этот раз она послушает.'],
+['Пустые фото','photo','В шкафу тесно и пахнет хвоей. Кто-то медленно проходит по комнате и останавливается у дверцы. Ты не дышишь. «Нашла», — говорит голос, и всё гаснет. Утром тебя зовут к столу. Ты выходишь, отвечаешь, машешь руками, но никто не поворачивается. Мама спрашивает: «А кто такая {n}?» На семейных фотографиях пустое место там, где было твоё лицо. Только на одной, самой старой, ты всё ещё есть и стучишь изнутри по стеклу.'],
+['Спасительница','save','«Я открою вместо тебя», — говоришь ты. «Тогда она заберёт тебя», — отвечает голос. «Пусть попробует». Ты берёшься за ручку, считаешь до трёх и распахиваешь дверь. Ледяной ветер гасит все лампы. Кто-то с твоим лицом долго смотрит на тебя и вдруг начинает плакать: за целый год ей никто ни разу не открыл по доброй воле. Часы бьют двенадцать. Она тает, как снег на ладони, а телефон присылает одно слово: «Спасибо».'],
+['Двенадцатый удар','clock','Ты хватаешь маятник и сжимаешь его изо всех сил. Стук обрывается на середине. Стихает ветер, гаснут гирлянды, капля воды повисает в воздухе. Получилось! Ты идёшь к окну: фейерверк застыл в небе, люди во дворе стоят с открытыми ртами. Времени больше нет. Проходит день или сто лет, на часах всё ещё 23:59. И тогда в полной тишине снова раздаётся стук. Двигаться может только она.'],
+['Соседка','neighbor','Ты выпрыгиваешь в снег и бежишь к соседке. Она открывает раньше, чем ты успеваешь постучать. «Заходи, я тебя ждала, {n}», — улыбается она. Ты никогда не называл(а) ей своё имя. На столе два прибора и твоя детская фотография. «Каждый год ты прибегаешь ко мне, — говорит соседка и запирает дверь на три замка. — И каждый год забываешь». Она снимает трубку и набирает твой номер. В кармане у тебя звонит телефон.'],
+['Зеркало','mirror','Ты бьёшь по стеклу. Оно трескается, но осколки не падают, а замирают в воздухе. В каждом твоё лицо, и каждое улыбается, хотя ты нет. Руки из трещин хватают тебя за запястья. Рывок, холод, темнота. Ты открываешь глаза в своей комнате, только всё наоборот: часы идут назад, буквы на открытке перевёрнуты. А по ту сторону стекла та, другая, поправляет твои волосы, выключает свет и уходит открывать дверь.'],
+['Правда','truth','За дверью долгое молчание. Потом тихий голос: «Ты вспомнил(а)». Это ты из прошлого года. Тогда ты загадал(а), чтобы вечер никогда не кончался, потому что боялся(-ась) перемен. Желание сбылось, и она целый год стояла в этой ночи одна. Ты открываешь дверь. «Я больше не боюсь нового», — говоришь ты и обнимаешь её. Она тёплая. Часы вздрагивают, стрелки сходятся на двенадцати. За окном гремят салюты, а в прихожей ты стоишь одна/один и улыбаешься.'],
+['Ты не закончил(а)','secret','Ты слышишь в трубке шорох, а потом голос читает всё, что ты сегодня выбирал(а): куда смотрел(а), где прятался(-ась), как долго ждала. Он знает даже то, о чём ты только подумал(а). «Ты решил(а), что это игра, {n}? Нажал(а), и всё началось заново?» Экран телефона включает камеру. На нём твоя комната, ты сидишь и читаешь эти слова. А за твоим плечом кто-то стоит. «Не оборачивайся. А теперь она выбирает за тебя».']];
+// насколько интересная концовка, из 5
+const STARS=[0,2,3,4,3,4,3,4,4,5,5];
 // сцена: картинка, текст, [кнопка, куда, нужна_улика, какой_улики_ещё_нет]
 const N={
 start:['phone','31 декабря, 23:59. {n}, ты дома одна/один. Звонит телефон. Твой собственный голос шепчет: «Не открывай дверь». И тут раздаётся стук.',[['Открыть дверь','E2'],['Посмотреть в глазок','peep'],['Перезвонить','call']]],
@@ -249,7 +259,7 @@ const heart=()=>{[0,.9,1.6,2.2].forEach(t=>{tone(55,.12,.5,'sine',t);tone(48,.12
 function ambush(){since++;if(used>=2||since<3||Math.random()>.35)return;
 boo=setTimeout(()=>{heart();$app.style.transition='opacity 2.4s';$app.style.opacity=.35;
 boo=setTimeout(()=>{calm();used++;since=0;scare()},3300)},4000+Math.random()*7000)}
-function calm(){clearTimeout(boo);$app.style.transition='none';$app.style.opacity=1}
+function calm(){peepAt=0;document.body.classList.remove('peep');clearTimeout(boo);$app.style.transition='none';$app.style.opacity=1}
 // ---------- меню ----------
 function menu(msg){
 clearTimeout(timer);calm();leave();inGame=false;mode();scene={id:'',end:0};others=[];clear();add('h1','Последний звонок в 23:59');img('phone');
@@ -333,7 +343,7 @@ const n={};v.forEach(i=>n[i]=(n[i]||0)+1);const max=Math.max(...Object.values(n)
 go(S.to[top[Math.random()*top.length|0]])}
 function tap(){if(!S)return;
 if(S.more)go('s1');
-else if(S.end&&Date.now()-endAt>1500)begin()}
+else if(S.end&&Date.now()-endAt>4000)begin()}
 function choose(i){if(isHost){myVote=i;mark(i);vote(0,null,i)}else{myVote=i;mark(i);send(hostConn,{t:'vote',step:shownStep,i})}}
 function mark(i){$app.querySelectorAll('button.opt').forEach((b,j)=>b.classList.toggle('mine',i===j))}
 function SPOT_OF(id,to,o){const i=N[id][2].findIndex(x=>x[0]===o);return WHERE[id][i]}
@@ -345,9 +355,12 @@ scene={id:s.id||'',end:s.end||0};mode(s.end||s.more?'story':'play');
 if(fresh&&s.id==='start'){me.x=0;me.z=1;me.yaw=0;nextGhost=performance.now()+9000}
 if(s.more){add('p','Что?.. Почему не закончилась? 😨','fade');add('p','Ладно, проходи дальше.','fade');const b=btn('Дальше',press);if(fresh){knock();b.focus()}return}
 if(s.end){if(!found.includes(s.end)){found.push(s.end);save('z_found',found)}
-img(END[s.end][1]);add('p',s.text,'fade');add('h2','КОНЕЦ');add('p','Концовка '+s.end);add('p','Нажми на экран, чтобы начать заново','small');
+img(END[s.end][1]);add('p',s.text,'fade');add('h2','КОНЕЦ');add('p','Концовка '+s.end+': «'+END[s.end][0]+'»');
+add('p','Интересность: '+'★'.repeat(STARS[s.end])+'☆'.repeat(5-STARS[s.end]),'small');
+const best=[10,9,8,7,5,3,6,4,2,1].find(i=>!found.includes(i));
+add('p',best?'Самая интересная из ненайденных: концовка '+best:'Ты открыл(а) все концовки!','small');add('p','Нажми на экран, чтобы начать заново','small');
 const m=btn('В меню',e=>{e.stopPropagation();menu()});m.style.marginTop='auto';
-const at=Date.now();$app.onclick=()=>{if(Date.now()-at>1500)press()};
+const at=Date.now();$app.onclick=()=>{if(Date.now()-at>4000)press()};
 if(fresh){if([2,4,8,10].includes(s.end))scare();else tone(65,2.5,.3,'sawtooth')}return}
 if(!gl)img(s.art);add('p',s.text,'fade top');add('div',null,'gap');
 const where=WHERE[s.id];
@@ -356,8 +369,9 @@ if(s.players.length>1)add('p','Голосуют: '+s.players.join(', ')+'. Жд�
 if(s.clues)add('p','Найдено улик: '+s.clues+' из 3','small');
 if(fresh){
 // случайный скример: редко, не больше двух за игру
-if(!s.boo)ambush();
-if(s.boo)boo=setTimeout(scare,1800+Math.random()*1500);else if(s.art==='phone')ring();else if(s.art==='clock')tick();else knock();if(s.art==='phone')setTimeout(knock,900)}}
+if(!s.boo&&s.id!=='peep')ambush();
+if(s.id==='peep'&&gl){peepAt=performance.now();document.body.classList.add('peep');knock()}
+else if(s.boo)boo=setTimeout(scare,1800+Math.random()*1500);else if(s.art==='phone')ring();else if(s.art==='clock')tick();else knock();if(s.art==='phone')setTimeout(knock,900)}}
 initGL();menu();requestAnimationFrame(frame);
 </script>
 </body>
